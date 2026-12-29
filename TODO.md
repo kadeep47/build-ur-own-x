@@ -33,13 +33,23 @@ _No feature entries yet._
 Implementation work: building, fixing, cleaning up and improving what exists.
 One entry per piece of work, each with why, when and timeline as above.
 
-- [ ] **Codebase cleanup, tech-debt removal and optimisation** — clean up this
-  codebase end to end: remove dead code, duplication and accumulated technical
-  debt from past iterations; check that everything still works and is aligned
-  (build, tests, lint, docs vs behaviour); optimise for better and faster
-  running where it is safe to do so. Record what was changed and verified in
-  this file and `CHANGELOG.md`, tick this box, and only then merge the pull
-  request that introduced this task. Do not merge it before the cleanup is done.
+_No active implementation entries._
+
+## Done
+
+- [x] **Codebase cleanup, tech-debt removal and optimisation** (done 2026-12-29) —
+  cleaned up this codebase end to end: removed dead code (`datetime` import,
+  unused `topic` variable in `analyze_and_plot.py`), fixed date-range truncation
+  and non-blocking figure saving in `analyze_and_plot.py`, fixed `find_in_path`
+  empty `PATH` segment handling and log levels/exception narrowing in
+  `shell/shell_emulator.py`, added `.gitignore`, `requirements.txt`, and stdlib
+  tests (`tests/test_shell_emulator.py`), aligned `README.md`, `shell/readme.md`,
+  and `books/readme.md`, and added tracking files (`CLAUDE.md`, `GEMINI.md`,
+  `CHANGELOG.md`, `docs/decisions.md`, `docs/prompts/`). Verified with
+  `python3 -m unittest discover -s tests -v` (4/4 pass), `py_compile`, and
+  `check-tracking.sh origin/main`. Note: runtime chart regeneration via
+  `analyze_and_plot.py` was not run because `pandas`/`matplotlib`/`numpy` are
+  not installed in the local system Python.
   - **Why:** every idea here has gone through multiple iterations and changes
     without a dedicated cleanup pass, so debt and misalignment accumulate.
   - **When:** before the next feature iteration on this repo, or whenever an
