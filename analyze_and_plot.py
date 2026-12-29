@@ -1,19 +1,30 @@
 # analyze_and_plot.py
 
-import pandas as pd
-import matplotlib.pyplot as plt
-import matplotlib.dates as mdates
-import numpy as np
-from datetime import datetime
+import argparse
+import os
 from math import pi
 
-def analyze_from_csv(filepath="learning_progress.csv"):
+import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+
+def _save_and_close(output_dir, filename, show):
+    plt.tight_layout()
+    plt.savefig(os.path.join(output_dir, filename))
+    if show:
+        plt.show()
+    plt.close()
+
+
+def analyze_from_csv(filepath="learning_progress.csv", output_dir=".", show=False):
     """
     1. Read CSV with columns:
          Topic, Weightage (%), Planned Start, Planned End,
          Actual Start, Actual End, Level
     2. Compute each topic’s “Actual Days” and “Productivity (%/day)”.
-    3. Build a full date range (earliest Planned Start → latest Planned End).
+    3. Build a full date range covering both planned and actual windows.
     4. For each date in that range, compute:
          - expected cumulative % (linear interpolation across planned period)
          - actual   cumulative % (linear interpolation across actual period)
@@ -24,6 +35,7 @@ def analyze_from_csv(filepath="learning_progress.csv"):
          • calendar_heatmap.png             (daily increments heatmap)
          • radar_spider_chart.png           (topic vs productivity on a spider chart)
     """
+    os.makedirs(output_dir, exist_ok=True)
 
     # ----- 1) Load CSV -----
     df = pd.read_csv(filepath)
@@ -39,10 +51,26 @@ def analyze_from_csv(filepath="learning_progress.csv"):
     df["Actual Days"] = (df["Actual End"] - df["Actual Start"]).dt.days + 1
     df["Productivity (%/day)"] = df["Weightage (%)"] / df["Actual Days"]
 
-    # ----- 3) Build full date range for the entire sprint -----
-    overall_start = df["Planned Start"].min()
-    overall_end   = df["Planned End"].max()
+    # ----- 3) Build full date range covering both planned and actual sprints -----
+    overall_start = min(df["Planned Start"].min(), df["Actual Start"].min())
+    overall_end   = max(df["Planned End"].max(), df["Actual End"].max())
     full_dates = pd.date_range(start=overall_start, end=overall_end, freq="D")
+
+    # Precompute per-topic windows once instead of inside the daily loop.
+    df["Planned Days"] = (df["Planned End"] - df["Planned Start"]).dt.days + 1
+    topics_data = list(
+        df[
+            [
+                "Planned Start",
+                "Planned End",
+                "Actual Start",
+                "Actual End",
+                "Weightage (%)",
+                "Planned Days",
+                "Actual Days",
+            ]
+        ].itertuples(index=False, name=None)
+    )
 
     expected_cum = []
     actual_cum   = []
@@ -51,13 +79,8 @@ def analyze_from_csv(filepath="learning_progress.csv"):
     for single_date in full_dates:
         exp_sum = 0.0
         act_sum = 0.0
-        for _, row in df.iterrows():
-            p_start, p_end = row["Planned Start"], row["Planned End"]
-            a_start, a_end = row["Actual Start"], row["Actual End"]
-            weight = row["Weightage (%)"]
-
+        for p_start, p_end, a_start, a_end, weight, planned_days, actual_days in topics_data:
             # --- Expected portion: linear interpolation across the planned window ---
-            planned_days = (p_end - p_start).days + 1
             if single_date >= p_end:
                 exp_sum += weight
             elif p_start <= single_date < p_end:
@@ -65,7 +88,6 @@ def analyze_from_csv(filepath="learning_progress.csv"):
                 exp_sum += weight * (days_into_planned / planned_days)
 
             # --- Actual portion: linear interpolation across the actual window ---
-            actual_days = (a_end - a_start).days + 1
             if single_date >= a_end:
                 act_sum += weight
             elif a_start <= single_date < a_end:
@@ -112,15 +134,12 @@ def analyze_from_csv(filepath="learning_progress.csv"):
     plt.ylabel("Cumulative Completion (%)")
     plt.title("Expected vs. Actual Learning Progress")
     plt.legend(loc="upper left")
-    plt.tight_layout()
-    plt.savefig("expected_vs_actual_progress.png")
-    plt.show()
+    _save_and_close(output_dir, "expected_vs_actual_progress.png", show)
 
     # ----- 5b) Plot Gantt‐Style Timeline (Planned vs. Actual) -----
     plt.figure(figsize=(10, 6))
 
     for idx, row in df.iterrows():
-        topic = row["Topic"]
         p_start, p_end = row["Planned Start"], row["Planned End"]
         a_start, a_end = row["Actual Start"], row["Actual End"]
         y = idx
@@ -154,9 +173,7 @@ def analyze_from_csv(filepath="learning_progress.csv"):
     plt.xlabel("Date")
     plt.title("Gantt‐Style Timeline: Planned (blue) vs. Actual (red)")
     plt.legend(loc="upper right")
-    plt.tight_layout()
-    plt.savefig("gantt_timeline.png")
-    plt.show()
+    _save_and_close(output_dir, "gantt_timeline.png", show)
 
     # ----- 5c) Plot Bar Chart of Productivity (%/day) by Topic (colored by Level) -----
     plt.figure(figsize=(8, 5))
@@ -181,9 +198,7 @@ def analyze_from_csv(filepath="learning_progress.csv"):
         plt.Line2D([0], [0], color=level_to_color["hard"],   lw=10)
     ]
     plt.legend(handles, ["easy", "medium", "hard"], title="Level")
-    plt.tight_layout()
-    plt.savefig("productivity_bar_chart.png")
-    plt.show()
+    _save_and_close(output_dir, "productivity_bar_chart.png", show)
 
     # ----- 5d) Plot Calendar Heatmap of Daily “Actual %” Increments -----
     # Compute daily increment: difference of actual_cum between consecutive days
@@ -226,9 +241,7 @@ def analyze_from_csv(filepath="learning_progress.csv"):
     # Label x-axis with weekdays
     plt.xticks(range(7), ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])
 
-    plt.tight_layout()
-    plt.savefig("calendar_heatmap.png")
-    plt.show()
+    _save_and_close(output_dir, "calendar_heatmap.png", show)
 
     # ----- 5e) Plot Radar/Spider Chart of Productivity by Topic -----
     # Each axis = one Topic, value = Productivity (%/day)
@@ -267,13 +280,21 @@ def analyze_from_csv(filepath="learning_progress.csv"):
     ax3.set_ylim(0, max_prod)
 
     plt.title("Radar Chart: Productivity (%/day) by Topic", y=1.10)
-    plt.tight_layout()
-    plt.savefig("radar_spider_chart.png")
-    plt.show()
+    _save_and_close(output_dir, "radar_spider_chart.png", show)
 
     return df, full_dates, expected_cum, actual_cum
 
 
 if __name__ == "__main__":
-    df_metrics, dates, exp_line, act_line = analyze_from_csv("learning_progress.csv")
+    parser = argparse.ArgumentParser(description="Analyze learning progress CSV and generate charts.")
+    parser.add_argument("csv_path", nargs="?", default="learning_progress.csv", help="Path to progress CSV")
+    parser.add_argument("--output-dir", default=".", help="Directory where chart PNGs are written")
+    parser.add_argument("--show", action="store_true", help="Display plots interactively after saving")
+    cli_args = parser.parse_args()
+
+    df_metrics, dates, exp_line, act_line = analyze_from_csv(
+        filepath=cli_args.csv_path,
+        output_dir=cli_args.output_dir,
+        show=cli_args.show,
+    )
     print(df_metrics)
