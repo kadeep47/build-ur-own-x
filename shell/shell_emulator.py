@@ -16,6 +16,8 @@ def find_in_path(cmd_name):
     Search for a command in PATH directories. Return the full path if found, else None.
     """
     for path_dir in os.getenv("PATH", "").split(os.pathsep):
+        if not path_dir:
+            continue
         candidate = os.path.join(path_dir, cmd_name)
         if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
@@ -24,7 +26,7 @@ def find_in_path(cmd_name):
 
 def main():
     setup_logging()
-    logging.warning("Starting shell emulator")
+    logging.info("Starting shell emulator")
 
     while True:
         try:
@@ -32,11 +34,11 @@ def main():
             cmd_line = input("Hello $: ")
         except EOFError:
             print()  # newline
-            logging.warning("EOF received, exiting")
+            logging.info("EOF received, exiting")
             break
         except KeyboardInterrupt:
             print()  # newline
-            logging.warning("KeyboardInterrupt, exiting")
+            logging.info("KeyboardInterrupt, exiting")
             break
 
         cmd_line = cmd_line.strip()
@@ -47,14 +49,14 @@ def main():
         parts = cmd_line.split()
         cmd = parts[0]
         args = parts[1:]
-        logging.warning(f"Received command: {cmd} with args: {args}")
+        logging.info("Received command: %s with args: %s", cmd, args)
 
         # Builtin: exit
         if cmd == "exit":
             exit_code = 0
             if args and args[0].isdigit():
                 exit_code = int(args[0])
-            logging.warning(f"Exiting with code {exit_code}")
+            logging.info("Exiting with code %s", exit_code)
             sys.exit(exit_code)
 
         # Builtin: echo
@@ -89,7 +91,7 @@ def main():
                     print(result.stdout, end="")
                 if result.stderr:
                     print(result.stderr, file=sys.stderr, end="")
-            except Exception as e:
+            except (OSError, subprocess.SubprocessError) as e:
                 print(f"Error running command '{cmd}': {e}")
             continue
 
